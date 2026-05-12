@@ -17,11 +17,13 @@ class DownloadRepositoryImpl implements DownloadRepository {
     required String id,
     required String url,
     required String outputDir,
+    required VideoMetadata metadata,
   }) {
     return _dataSource.downloadWithProgress(
       id: id,
       url: url,
       outputDir: outputDir,
+      metadata: metadata,
     );
   }
 

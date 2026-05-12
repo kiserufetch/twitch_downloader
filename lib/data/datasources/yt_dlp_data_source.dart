@@ -2,26 +2,32 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import '../../core/utils/progress_parser.dart';
 import '../../domain/entities/video_metadata.dart';
 import '../models/yt_dlp_metadata_dto.dart';
 
-/// Обёртка над процессом yt-dlp.exe.
+/// Обёртка над процессами yt-dlp.exe и TwitchDownloaderCLI.exe.
 ///
-/// Управляет запуском внешнего процесса, парсингом stdout/stderr
-/// и хранением ссылок на активные процессы для возможности отмены.
+/// yt-dlp отвечает за видео, TwitchDownloaderCLI — за чат (VOD chat).
+/// Для каждой задачи создаётся подпапка `<uploader>/` внутри outputDir.
 class YtDlpDataSource {
-  final String _binaryPath;
+  final String _ytDlpPath;
+  final String _chatCliPath;
 
-  /// Активные процессы: taskId → Process.
   final Map<String, Process> _processes = {};
 
-  YtDlpDataSource({required String binaryPath}) : _binaryPath = binaryPath;
+  YtDlpDataSource({
+    required String ytDlpPath,
+    required String chatCliPath,
+  })  : _ytDlpPath = ytDlpPath,
+        _chatCliPath = chatCliPath;
 
   /// Получает метаданные видео через `--dump-json`.
   Future<VideoMetadata> fetchMetadata(String url) async {
     final result = await Process.run(
-      _binaryPath,
+      _ytDlpPath,
       ['--dump-json', '--no-warnings', url],
       stdoutEncoding: utf8,
       stderrEncoding: utf8,
@@ -37,14 +43,15 @@ class YtDlpDataSource {
     return YtDlpMetadataDto.fromJson(json).toEntity();
   }
 
-  /// Запускает скачивание и возвращает стрим прогресса (0.0..1.0).
+  /// Запускает скачивание видео + чат и возвращает стрим прогресса (0.0..1.0).
   ///
-  /// Стрим завершается естественным образом по окончании процесса.
-  /// При ненулевом exit-коде стрим выбрасывает ошибку.
+  /// Прогресс отслеживается по stdout yt-dlp (видео).
+  /// Чат скачивается параллельно через TwitchDownloaderCLI.
   Stream<double> downloadWithProgress({
     required String id,
     required String url,
     required String outputDir,
+    required VideoMetadata metadata,
   }) {
     late final StreamController<double> controller;
 
@@ -56,6 +63,7 @@ class YtDlpDataSource {
       id: id,
       url: url,
       outputDir: outputDir,
+      metadata: metadata,
       controller: controller,
     );
 
@@ -66,23 +74,36 @@ class YtDlpDataSource {
     required String id,
     required String url,
     required String outputDir,
+    required VideoMetadata metadata,
     required StreamController<double> controller,
   }) async {
     try {
+      // Папка: <outputDir>/<uploader>/
+      final uploaderDir = p.join(
+        outputDir,
+        _sanitizeDirName(metadata.uploader ?? 'Unknown'),
+      );
+      await Directory(uploaderDir).create(recursive: true);
+
       final process = await Process.start(
-        _binaryPath,
+        _ytDlpPath,
         [
           '--newline',
-          '--write-subs',
-          '--sub-langs',
-          'live_chat',
           '-o',
-          '$outputDir/%(title)s.%(ext)s',
+          '$uploaderDir/%(title)s.%(ext)s',
           url,
         ],
       );
 
       _processes[id] = process;
+
+      // Параллельно запускаем скачивание чата
+      _startChatDownload(
+        id: id,
+        url: url,
+        outputDir: uploaderDir,
+        metadata: metadata,
+      );
 
       process.stdout
           .transform(const SystemEncoding().decoder)
@@ -102,9 +123,7 @@ class YtDlpDataSource {
       process.stderr
           .transform(utf8.decoder)
           .transform(const LineSplitter())
-          .listen((line) {
-        // stderr логируем, но не прерываем — yt-dlp пишет туда warnings
-      });
+          .listen((_) {});
 
       final exitCode = await process.exitCode;
       _processes.remove(id);
@@ -129,9 +148,66 @@ class YtDlpDataSource {
     }
   }
 
-  /// Принудительно завершает процесс скачивания.
+  /// Скачивает чат VOD через TwitchDownloaderCLI (параллельно с видео).
+  Future<void> _startChatDownload({
+    required String id,
+    required String url,
+    required String outputDir,
+    required VideoMetadata metadata,
+  }) async {
+    final videoId = _extractVideoId(url);
+    if (videoId == null) return;
+
+    final safeTitle = _sanitizeFileName(metadata.title);
+    final chatOutputPath = p.join(outputDir, '${safeTitle}_chat.json');
+
+    try {
+      final chatProcess = await Process.start(
+        _chatCliPath,
+        [
+          'chatdownload',
+          '--id',
+          videoId,
+          '-o',
+          chatOutputPath,
+        ],
+      );
+
+      // Храним под отдельным ключом для отмены
+      _processes['${id}_chat'] = chatProcess;
+
+      chatProcess.stderr
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen((_) {});
+
+      await chatProcess.exitCode;
+      _processes.remove('${id}_chat');
+    } catch (_) {
+      _processes.remove('${id}_chat');
+    }
+  }
+
+  /// Принудительно завершает процессы скачивания (видео + чат).
   Future<void> cancel(String id) async {
-    final process = _processes.remove(id);
-    process?.kill(ProcessSignal.sigterm);
+    _processes.remove(id)?.kill(ProcessSignal.sigterm);
+    _processes.remove('${id}_chat')?.kill(ProcessSignal.sigterm);
+  }
+
+  /// Извлекает ID видео из Twitch URL.
+  static String? _extractVideoId(String url) {
+    final match = RegExp(r'twitch\.tv/videos/(\d+)').firstMatch(url);
+    return match?.group(1);
+  }
+
+  static String _sanitizeDirName(String name) {
+    return name.replaceAll(RegExp(r'[<>:"/\\|?*]'), '_').trim();
+  }
+
+  static String _sanitizeFileName(String name) {
+    return name
+        .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
   }
 }

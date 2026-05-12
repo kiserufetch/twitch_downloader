@@ -1,6 +1,6 @@
 # Twitch Downloader
 
-Desktop app for saving **Twitch VODs** and **live chat replay** (subs) using **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** under the hood. Built with Flutter for **Windows**.
+Desktop app for saving **Twitch VODs** and **VOD chat replay** using **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** + **[TwitchDownloaderCLI](https://github.com/lay295/TwitchDownloader)** under the hood. Built with Flutter for **Windows**.
 
 ---
 
@@ -8,8 +8,11 @@ Desktop app for saving **Twitch VODs** and **live chat replay** (subs) using **[
 
 - Queue downloads with a configurable parallel limit  
 - Live progress from `yt-dlp` stdout  
-- Local REST API on **127.0.0.1:8080** to enqueue jobs from scripts or other tools  
-- Settings: output folder and concurrent downloads  
+- Chat saved as JSON via `TwitchDownloaderCLI`  
+- Files organized into per-streamer folders automatically  
+- Local REST API (configurable port, on/off in settings)  
+- Webhooks — HTTP POST on download complete/fail  
+- Settings: output folder, concurrent downloads, server port, webhook URL  
 
 ---
 
@@ -17,7 +20,10 @@ Desktop app for saving **Twitch VODs** and **live chat replay** (subs) using **[
 
 - [Flutter](https://flutter.dev/) (SDK matching `pubspec.yaml`)  
 - Windows desktop toolchain  
-- **`yt-dlp/yt-dlp.exe`** in the project root (bundled layout). FFmpeg alongside it is recommended for full compatibility  
+- **`yt-dlp/`** folder in the project root containing:
+  - `yt-dlp.exe`
+  - `TwitchDownloaderCLI.exe`
+  - `ffmpeg.exe` (recommended)
 
 ---
 
@@ -36,17 +42,123 @@ flutter build windows
 
 ---
 
-## REST API
+## Output structure
 
-Base URL: `http://127.0.0.1:8080`
+Downloads are organized by streamer name:
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/api/downloads` | Body: `{"url": "https://www.twitch.tv/videos/..."}`. Returns `202` with task `id`. |
-| `GET` | `/api/downloads` | Current download queue as JSON. |
-
-Invalid or non-Twitch URLs respond with `400`.
+```
+<output_dir>/
+└── <streamer_name>/
+    ├── Stream Title Here.mp4
+    └── Stream Title Here_chat.json
+```
 
 ---
+
+## REST API
+
+The built-in server runs on `127.0.0.1` (port configurable in settings, default `8080`).  
+Can be enabled/disabled from Settings.
+
+### Endpoints
+
+#### Add a download
+
+```
+POST /api/downloads
+Content-Type: application/json
+
+{"url": "https://www.twitch.tv/videos/123456789"}
+```
+
+**Response** `202 Accepted`:
+
+```json
+{
+  "id": "a1b2c3d4-...",
+  "url": "https://www.twitch.tv/videos/123456789",
+  "status": "queued"
+}
+```
+
+**Error** `400`:
+
+```json
+{"error": "Невалидный Twitch URL"}
+```
+
+#### List all downloads
+
+```
+GET /api/downloads
+```
+
+**Response** `200`:
+
+```json
+[
+  {
+    "id": "a1b2c3d4-...",
+    "url": "https://www.twitch.tv/videos/123456789",
+    "title": "Stream Title",
+    "uploader": "streamer_name",
+    "status": "downloading",
+    "progress": 0.42,
+    "error": null,
+    "createdAt": "2026-05-12T12:00:00.000Z"
+  }
+]
+```
+
+#### Get a single download
+
+```
+GET /api/downloads/:id
+```
+
+**Response** `200`: same object as in the list. `404` if not found.
+
+#### Cancel a download
+
+```
+DELETE /api/downloads/:id
+```
+
+**Response** `200`:
+
+```json
+{"id": "a1b2c3d4-...", "status": "cancelled"}
+```
+
+---
+
+## Webhooks
+
+When enabled in Settings, the app sends an HTTP POST to the configured URL on download completion or failure.
+
+**Payload**:
+
+```json
+{
+  "event": "download.completed",
+  "task": {
+    "id": "a1b2c3d4-...",
+    "url": "https://www.twitch.tv/videos/123456789",
+    "title": "Stream Title",
+    "uploader": "streamer_name",
+    "status": "completed",
+    "error": null
+  },
+  "timestamp": "2026-05-12T12:30:00.000Z"
+}
+```
+
+Possible `event` values: `download.completed`, `download.failed`.
+
+---
+
+## Architecture
+
+Three-layer Clean Architecture: **Presentation** (BLoC, UI) → **Domain** (entities, use cases) → **Data** (yt-dlp process, TwitchDownloaderCLI, SharedPreferences, Shelf REST server). DI via **GetIt**.
 
 Russian documentation: [README_RU.md](README_RU.md).

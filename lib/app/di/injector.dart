@@ -7,6 +7,7 @@ import '../../data/datasources/yt_dlp_data_source.dart';
 import '../../data/repositories/download_repository_impl.dart';
 import '../../data/repositories/settings_repository_impl.dart';
 import '../../data/services/rest_server_service.dart';
+import '../../data/services/webhook_service.dart';
 import '../../domain/repositories/download_repository.dart';
 import '../../domain/repositories/settings_repository.dart';
 import '../../domain/usecases/cancel_download_usecase.dart';
@@ -27,7 +28,10 @@ Future<void> setupInjector() async {
 
   // --- DataSources ---
   sl.registerLazySingleton<YtDlpDataSource>(
-    () => YtDlpDataSource(binaryPath: YtDlpPathResolver.resolve()),
+    () => YtDlpDataSource(
+      ytDlpPath: YtDlpPathResolver.resolveYtDlp(),
+      chatCliPath: YtDlpPathResolver.resolveChatCli(),
+    ),
   );
 
   sl.registerLazySingleton<SettingsLocalDataSource>(
@@ -43,6 +47,11 @@ Future<void> setupInjector() async {
     () => SettingsRepositoryImpl(sl<SettingsLocalDataSource>()),
   );
 
+  // --- Services ---
+  sl.registerLazySingleton<WebhookService>(
+    () => WebhookService(settings: sl<SettingsRepository>()),
+  );
+
   // --- UseCases ---
   sl.registerFactory(
     () => FetchMetadataUseCase(sl<DownloadRepository>()),
@@ -55,13 +64,13 @@ Future<void> setupInjector() async {
   );
 
   // --- BLoC ---
-  // DownloadBloc — синглтон: REST-сервер и UI работают с одной очередью.
   sl.registerLazySingleton<DownloadBloc>(
     () => DownloadBloc(
       fetchMetadata: sl<FetchMetadataUseCase>(),
       startDownload: sl<StartDownloadUseCase>(),
       cancelDownload: sl<CancelDownloadUseCase>(),
       settingsRepository: sl<SettingsRepository>(),
+      webhookService: sl<WebhookService>(),
     ),
   );
 
@@ -72,7 +81,6 @@ Future<void> setupInjector() async {
     ),
   );
 
-  // --- Services ---
   sl.registerLazySingleton<RestServerService>(
     () => RestServerService(downloadBloc: sl<DownloadBloc>()),
   );

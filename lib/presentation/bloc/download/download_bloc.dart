@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../data/services/webhook_service.dart';
 import '../../../domain/entities/download_status.dart';
 import '../../../domain/entities/download_task.dart';
+import '../../../domain/entities/video_metadata.dart';
 import '../../../domain/repositories/settings_repository.dart';
 import '../../../domain/usecases/cancel_download_usecase.dart';
 import '../../../domain/usecases/fetch_metadata_usecase.dart';
@@ -16,11 +18,13 @@ import 'download_state.dart';
 ///
 /// Хранит список [DownloadTask], управляет лимитом параллельных загрузок
 /// (FIFO-очередь), парсит прогресс из stdout yt-dlp через стримы.
+/// При завершении/ошибке задачи отправляет webhook-уведомление.
 class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
   final FetchMetadataUseCase _fetchMetadata;
   final StartDownloadUseCase _startDownload;
   final CancelDownloadUseCase _cancelDownload;
   final SettingsRepository _settingsRepository;
+  final WebhookService _webhookService;
 
   static const _uuid = Uuid();
 
@@ -31,10 +35,12 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
     required StartDownloadUseCase startDownload,
     required CancelDownloadUseCase cancelDownload,
     required SettingsRepository settingsRepository,
+    required WebhookService webhookService,
   })  : _fetchMetadata = fetchMetadata,
         _startDownload = startDownload,
         _cancelDownload = cancelDownload,
         _settingsRepository = settingsRepository,
+        _webhookService = webhookService,
         super(const DownloadState()) {
     on<DownloadUrlSubmitted>(_onUrlSubmitted);
     on<DownloadCancelled>(_onCancelled);
@@ -134,15 +140,14 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
   ) {
     _subscriptions.remove(event.id);
 
-    emit(state.copyWith(
-      tasks: _updateTask(
-        event.id,
-        (t) => t.copyWith(
-          status: DownloadStatus.completed,
-          progress: 1.0,
-        ),
-      ),
-    ));
+    final updated = _updateTask(
+      event.id,
+      (t) => t.copyWith(status: DownloadStatus.completed, progress: 1.0),
+    );
+    emit(state.copyWith(tasks: updated));
+
+    final task = updated.where((t) => t.id == event.id).firstOrNull;
+    if (task != null) _webhookService.notify(task);
 
     _dispatchQueue();
   }
@@ -153,15 +158,17 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
   ) {
     _subscriptions.remove(event.id);
 
-    emit(state.copyWith(
-      tasks: _updateTask(
-        event.id,
-        (t) => t.copyWith(
-          status: DownloadStatus.failed,
-          errorMessage: event.error,
-        ),
+    final updated = _updateTask(
+      event.id,
+      (t) => t.copyWith(
+        status: DownloadStatus.failed,
+        errorMessage: event.error,
       ),
-    ));
+    );
+    emit(state.copyWith(tasks: updated));
+
+    final task = updated.where((t) => t.id == event.id).firstOrNull;
+    if (task != null) _webhookService.notify(task);
 
     _dispatchQueue();
   }
@@ -191,8 +198,9 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
   Future<void> _runTask(String id, String url) async {
     add(TaskStatusChanged(id: id));
 
+    late final VideoMetadata metadata;
     try {
-      final metadata = await _fetchMetadata(url);
+      metadata = await _fetchMetadata(url);
       add(TaskStatusChanged(id: id, metadata: metadata));
     } catch (e) {
       add(TaskFailed(id: id, error: 'Ошибка метаданных: $e'));
@@ -206,6 +214,7 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
         id: id,
         url: url,
         outputDir: outputDir,
+        metadata: metadata,
       );
 
       _subscriptions[id] = stream.listen(

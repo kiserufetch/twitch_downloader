@@ -4,32 +4,29 @@ import 'package:path/path.dart' as p;
 
 import '../constants/app_constants.dart';
 
-/// Резолвит абсолютный путь к бинарю yt-dlp.exe.
+/// Резолвит абсолютные пути к бинарям yt-dlp.exe и TwitchDownloaderCLI.exe.
 ///
-/// В dev-режиме бинарь лежит в корне проекта (`yt-dlp/yt-dlp.exe`).
+/// В dev-режиме бинари лежат в корне проекта (`yt-dlp/`).
 /// В release-режиме — рядом с исполняемым файлом приложения.
 abstract final class YtDlpPathResolver {
-  static String resolve() {
+  static String resolveYtDlp() => _resolve(AppConstants.ytDlpBinary);
+
+  static String resolveChatCli() =>
+      _resolve(AppConstants.twitchDownloaderCliBinary);
+
+  static String _resolve(String binary) {
     final exeDir = p.dirname(Platform.resolvedExecutable);
 
-    // Release: рядом с .exe приложения
-    final releaseCandidate = p.join(
-      exeDir,
-      AppConstants.ytDlpFolder,
-      AppConstants.ytDlpBinary,
-    );
+    final releaseCandidate =
+        p.join(exeDir, AppConstants.ytDlpFolder, binary);
     if (File(releaseCandidate).existsSync()) return releaseCandidate;
 
-    // Dev: корень проекта (Directory.current)
-    final devCandidate = p.join(
-      Directory.current.path,
-      AppConstants.ytDlpFolder,
-      AppConstants.ytDlpBinary,
-    );
+    final devCandidate =
+        p.join(Directory.current.path, AppConstants.ytDlpFolder, binary);
     if (File(devCandidate).existsSync()) return devCandidate;
 
     throw FileSystemException(
-      'yt-dlp.exe не найден ни по пути $releaseCandidate, ни по $devCandidate',
+      '$binary не найден ни по пути $releaseCandidate, ни по $devCandidate',
     );
   }
 }

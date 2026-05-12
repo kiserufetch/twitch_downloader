@@ -1,6 +1,7 @@
+import '../entities/video_metadata.dart';
 import '../repositories/download_repository.dart';
 
-/// Запуск скачивания видео+чата с прогресс-стримом.
+/// Запуск скачивания видео + чата с прогресс-стримом.
 class StartDownloadUseCase {
   final DownloadRepository _repository;
 
@@ -10,11 +11,13 @@ class StartDownloadUseCase {
     required String id,
     required String url,
     required String outputDir,
+    required VideoMetadata metadata,
   }) {
     return _repository.startDownload(
       id: id,
       url: url,
       outputDir: outputDir,
+      metadata: metadata,
     );
   }
 }

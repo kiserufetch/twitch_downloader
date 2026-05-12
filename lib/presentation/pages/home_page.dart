@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 
-import '../../core/constants/app_constants.dart';
+import '../../data/services/rest_server_service.dart';
 import '../widgets/add_download_form.dart';
 import '../widgets/download_list.dart';
 import 'settings_page.dart';
@@ -11,20 +12,23 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final server = GetIt.I<RestServerService>();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Twitch Downloader'),
         centerTitle: false,
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Text(
-              'REST :${AppConstants.serverPort}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+          if (server.isRunning)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                'REST :${server.currentPort}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
             ),
-          ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'Настройки',
