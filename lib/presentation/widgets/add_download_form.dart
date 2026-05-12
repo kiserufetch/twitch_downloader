@@ -14,12 +14,15 @@ class AddDownloadForm extends StatefulWidget {
 
 class _AddDownloadFormState extends State<AddDownloadForm> {
   final _controller = TextEditingController();
+  bool _chatOnly = false;
 
   void _submit() {
     final url = _controller.text.trim();
     if (url.isEmpty) return;
 
-    context.read<DownloadBloc>().add(DownloadUrlSubmitted(url: url));
+    context.read<DownloadBloc>().add(
+          DownloadUrlSubmitted(url: url, chatOnly: _chatOnly),
+        );
     _controller.clear();
   }
 
@@ -32,26 +35,42 @@ class _AddDownloadFormState extends State<AddDownloadForm> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: TextField(
-              controller: _controller,
-              decoration: const InputDecoration(
-                hintText: 'https://twitch.tv/videos/...',
-                labelText: 'Twitch URL',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.link),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  decoration: const InputDecoration(
+                    hintText: 'https://twitch.tv/videos/...',
+                    labelText: 'Twitch URL',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.link),
+                  ),
+                  onSubmitted: (_) => _submit(),
+                ),
               ),
-              onSubmitted: (_) => _submit(),
-            ),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                onPressed: _submit,
+                icon: const Icon(Icons.download),
+                label: const Text('Добавить'),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          FilledButton.icon(
-            onPressed: _submit,
-            icon: const Icon(Icons.download),
-            label: const Text('Добавить'),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text('Только чат (JSON), без видео'),
+            subtitle: const Text(
+              'Для отладки TwitchDownloaderCLI; файл рядом с обычным расположением чата',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: _chatOnly,
+            onChanged: (v) => setState(() => _chatOnly = v ?? false),
           ),
         ],
       ),

@@ -12,12 +12,14 @@ class StartDownloadUseCase {
     required String url,
     required String outputDir,
     required VideoMetadata metadata,
+    bool chatOnly = false,
   }) {
     return _repository.startDownload(
       id: id,
       url: url,
       outputDir: outputDir,
       metadata: metadata,
+      chatOnly: chatOnly,
     );
   }
 }

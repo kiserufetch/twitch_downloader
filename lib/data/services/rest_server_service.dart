@@ -88,12 +88,21 @@ class RestServerService {
         return _json(400, {'error': 'Невалидный Twitch URL'});
       }
 
+      final chatOnlyRaw = json['chatOnly'];
+      final chatOnly = chatOnlyRaw == true ||
+          chatOnlyRaw == 1 ||
+          (chatOnlyRaw is String &&
+              chatOnlyRaw.toLowerCase() == 'true');
+
       final taskId = _uuid.v4();
-      _downloadBloc.add(DownloadUrlSubmitted(url: url, taskId: taskId));
+      _downloadBloc.add(
+        DownloadUrlSubmitted(url: url, taskId: taskId, chatOnly: chatOnly),
+      );
 
       return _json(202, {
         'id': taskId,
         'url': url,
+        'chatOnly': chatOnly,
         'status': DownloadStatus.queued.name,
       });
     } catch (e) {
@@ -135,6 +144,7 @@ class RestServerService {
       'status': t.status.name,
       'progress': t.progress,
       'error': t.errorMessage,
+      'chatOnly': t.chatOnly,
       'createdAt': t.createdAt.toIso8601String(),
     };
   }

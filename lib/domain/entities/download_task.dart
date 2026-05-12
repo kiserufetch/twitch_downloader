@@ -13,6 +13,9 @@ class DownloadTask extends Equatable {
   final String? errorMessage;
   final DateTime createdAt;
 
+  /// Только JSON чата (без видео), для отладки TwitchDownloaderCLI.
+  final bool chatOnly;
+
   const DownloadTask({
     required this.id,
     required this.url,
@@ -21,6 +24,7 @@ class DownloadTask extends Equatable {
     this.progress = 0.0,
     this.errorMessage,
     required this.createdAt,
+    this.chatOnly = false,
   });
 
   DownloadTask copyWith({
@@ -31,6 +35,7 @@ class DownloadTask extends Equatable {
     double? progress,
     String? errorMessage,
     DateTime? createdAt,
+    bool? chatOnly,
   }) {
     return DownloadTask(
       id: id ?? this.id,
@@ -40,17 +45,19 @@ class DownloadTask extends Equatable {
       progress: progress ?? this.progress,
       errorMessage: errorMessage ?? this.errorMessage,
       createdAt: createdAt ?? this.createdAt,
+      chatOnly: chatOnly ?? this.chatOnly,
     );
   }
 
   @override
   List<Object?> get props => [
-    id,
-    url,
-    metadata,
-    status,
-    progress,
-    errorMessage,
-    createdAt,
-  ];
+        id,
+        url,
+        metadata,
+        status,
+        progress,
+        errorMessage,
+        createdAt,
+        chatOnly,
+      ];
 }

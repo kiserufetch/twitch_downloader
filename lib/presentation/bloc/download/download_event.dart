@@ -14,10 +14,17 @@ class DownloadUrlSubmitted extends DownloadEvent {
   final String url;
   final String? taskId;
 
-  const DownloadUrlSubmitted({required this.url, this.taskId});
+  /// Только чат (JSON), без видео — для отладки.
+  final bool chatOnly;
+
+  const DownloadUrlSubmitted({
+    required this.url,
+    this.taskId,
+    this.chatOnly = false,
+  });
 
   @override
-  List<Object?> get props => [url, taskId];
+  List<Object?> get props => [url, taskId, chatOnly];
 }
 
 /// Отмена конкретной загрузки.

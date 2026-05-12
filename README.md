@@ -64,11 +64,13 @@ Can be enabled/disabled from Settings.
 
 #### Add a download
 
+Optional JSON field **`chatOnly`** (boolean): **chat JSON only** (no video), for debugging TwitchDownloaderCLI. Default `false`.
+
 ```
 POST /api/downloads
 Content-Type: application/json
 
-{"url": "https://www.twitch.tv/videos/123456789"}
+{"url": "https://www.twitch.tv/videos/123456789", "chatOnly": false}
 ```
 
 **Response** `202 Accepted`:
@@ -77,6 +79,7 @@ Content-Type: application/json
 {
   "id": "a1b2c3d4-...",
   "url": "https://www.twitch.tv/videos/123456789",
+  "chatOnly": false,
   "status": "queued"
 }
 ```
@@ -105,6 +108,7 @@ GET /api/downloads
     "status": "downloading",
     "progress": 0.42,
     "error": null,
+    "chatOnly": false,
     "createdAt": "2026-05-12T12:00:00.000Z"
   }
 ]
@@ -147,7 +151,8 @@ When enabled in Settings, the app sends an HTTP POST to the configured URL on do
     "title": "Stream Title",
     "uploader": "streamer_name",
     "status": "completed",
-    "error": null
+    "error": null,
+    "chatOnly": false
   },
   "timestamp": "2026-05-12T12:30:00.000Z"
 }

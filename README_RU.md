@@ -64,11 +64,13 @@ flutter build windows
 
 #### Добавить загрузку
 
+Необязательное поле JSON **`chatOnly`** (boolean): **только JSON чата** (без видео), для отладки TwitchDownloaderCLI. По умолчанию `false`.
+
 ```
 POST /api/downloads
 Content-Type: application/json
 
-{"url": "https://www.twitch.tv/videos/123456789"}
+{"url": "https://www.twitch.tv/videos/123456789", "chatOnly": false}
 ```
 
 **Ответ** `202`:
@@ -77,6 +79,7 @@ Content-Type: application/json
 {
   "id": "a1b2c3d4-...",
   "url": "https://www.twitch.tv/videos/123456789",
+  "chatOnly": false,
   "status": "queued"
 }
 ```
@@ -105,6 +108,7 @@ GET /api/downloads
     "status": "downloading",
     "progress": 0.42,
     "error": null,
+    "chatOnly": false,
     "createdAt": "2026-05-12T12:00:00.000Z"
   }
 ]
@@ -147,7 +151,8 @@ DELETE /api/downloads/:id
     "title": "Название стрима",
     "uploader": "имя_стримера",
     "status": "completed",
-    "error": null
+    "error": null,
+    "chatOnly": false
   },
   "timestamp": "2026-05-12T12:30:00.000Z"
 }

@@ -30,6 +30,10 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
 
   final Map<String, StreamSubscription<double>> _subscriptions = {};
 
+  /// Защита от повторного запуска: ID задач, для которых уже вызван _runTask,
+  /// но BLoC-стейт ещё не обновился (событие в очереди).
+  final Set<String> _dispatchedIds = {};
+
   DownloadBloc({
     required FetchMetadataUseCase fetchMetadata,
     required StartDownloadUseCase startDownload,
@@ -62,6 +66,7 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
       id: event.taskId ?? _uuid.v4(),
       url: event.url,
       createdAt: DateTime.now(),
+      chatOnly: event.chatOnly,
     );
 
     emit(state.copyWith(tasks: [...state.tasks, task]));
@@ -74,6 +79,7 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
   ) {
     _subscriptions[event.id]?.cancel();
     _subscriptions.remove(event.id);
+    _dispatchedIds.remove(event.id);
     _cancelDownload(event.id);
 
     emit(state.copyWith(
@@ -90,6 +96,7 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
     DownloadRemoved event,
     Emitter<DownloadState> emit,
   ) {
+    _dispatchedIds.remove(event.id);
     emit(state.copyWith(
       tasks: state.tasks.where((t) => t.id != event.id).toList(),
     ));
@@ -139,6 +146,7 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
     Emitter<DownloadState> emit,
   ) {
     _subscriptions.remove(event.id);
+    _dispatchedIds.remove(event.id);
 
     final updated = _updateTask(
       event.id,
@@ -157,6 +165,7 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
     Emitter<DownloadState> emit,
   ) {
     _subscriptions.remove(event.id);
+    _dispatchedIds.remove(event.id);
 
     final updated = _updateTask(
       event.id,
@@ -175,27 +184,36 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
 
   // --------------- Очередь ---------------
 
+  /// Запускает следующие задачи из очереди, если есть свободные слоты.
+  ///
+  /// [_dispatchedIds] предотвращает повторный запуск задачи, для которой
+  /// уже вызван _runTask, но BLoC-событие смены статуса ещё в очереди.
   void _dispatchQueue() {
-    final active = state.tasks
+    final activeCount = state.tasks
         .where((t) =>
             t.status == DownloadStatus.fetchingMetadata ||
             t.status == DownloadStatus.downloading)
         .length;
 
-    final queued =
-        state.tasks.where((t) => t.status == DownloadStatus.queued).toList();
+    final queued = state.tasks
+        .where((t) =>
+            t.status == DownloadStatus.queued &&
+            !_dispatchedIds.contains(t.id))
+        .toList();
 
-    var slotsAvailable = state.maxConcurrent - active;
+    var slotsAvailable =
+        state.maxConcurrent - activeCount - _dispatchedIds.length;
 
     for (final task in queued) {
       if (slotsAvailable <= 0) break;
       slotsAvailable--;
-      _runTask(task.id, task.url);
+      _dispatchedIds.add(task.id);
+      _runTask(task.id, task.url, task.chatOnly);
     }
   }
 
   /// Полный цикл задачи: fetchingMetadata → метаданные → downloading → done.
-  Future<void> _runTask(String id, String url) async {
+  Future<void> _runTask(String id, String url, bool chatOnly) async {
     add(TaskStatusChanged(id: id));
 
     late final VideoMetadata metadata;
@@ -215,6 +233,7 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
         url: url,
         outputDir: outputDir,
         metadata: metadata,
+        chatOnly: chatOnly,
       );
 
       _subscriptions[id] = stream.listen(
@@ -249,6 +268,7 @@ class DownloadBloc extends Bloc<DownloadEvent, DownloadState> {
       await sub.cancel();
     }
     _subscriptions.clear();
+    _dispatchedIds.clear();
     return super.close();
   }
 }

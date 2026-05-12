@@ -29,6 +29,7 @@ class WebhookService {
         'uploader': task.metadata?.uploader,
         'status': task.status.name,
         'error': task.errorMessage,
+        'chatOnly': task.chatOnly,
       },
       'timestamp': DateTime.now().toUtc().toIso8601String(),
     };

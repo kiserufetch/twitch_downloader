@@ -18,12 +18,14 @@ class DownloadRepositoryImpl implements DownloadRepository {
     required String url,
     required String outputDir,
     required VideoMetadata metadata,
+    bool chatOnly = false,
   }) {
     return _dataSource.downloadWithProgress(
       id: id,
       url: url,
       outputDir: outputDir,
       metadata: metadata,
+      chatOnly: chatOnly,
     );
   }
 
